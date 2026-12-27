@@ -191,3 +191,8 @@ def test_import_endpoint(client):
     sjis = SAMPLE_CSV.read_text(encoding="utf-8").encode("cp932")
     r = client.post("/api/import/freee", files={"file": ("freee.csv", sjis, "text/csv")})
     assert r.json()["skipped"] == 33
+
+
+def test_pages_are_revalidated_after_update(client):
+    for url in ("/", "/static/js/views/data.js"):
+        assert client.get(url).headers["cache-control"] == "no-cache"

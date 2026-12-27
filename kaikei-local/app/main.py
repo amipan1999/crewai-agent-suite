@@ -25,6 +25,13 @@ def create_app() -> FastAPI:
     async def _value_error(_: Request, exc: ValueError):
         return JSONResponse({"detail": str(exc)}, status_code=400)
 
+    @app.middleware("http")
+    async def _revalidate(request: Request, call_next):
+        # 更新後にブラウザが古い画面を使い続けないよう、毎回サーバーへ確認させる
+        response = await call_next(request)
+        response.headers.setdefault("Cache-Control", "no-cache")
+        return response
+
     app.mount("/static", StaticFiles(directory=str(config.STATIC_DIR)), name="static")
 
     @app.get("/", include_in_schema=False)

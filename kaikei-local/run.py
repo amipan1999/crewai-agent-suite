@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import socket
 import sys
 import threading
 import webbrowser
@@ -22,6 +23,12 @@ os.chdir(ROOT)
 sys.path.insert(0, str(ROOT))
 
 
+def port_in_use(host: str, port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.settimeout(1)
+        return s.connect_ex((host, port)) == 0
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="kaikei-local 個人事業主向け会計アプリ")
     parser.add_argument("--host", default="127.0.0.1")
@@ -29,6 +36,12 @@ def main() -> None:
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--reload", action="store_true", help="開発用: コード変更で自動再起動")
     args = parser.parse_args()
+
+    if port_in_use(args.host, args.port):
+        sys.exit(
+            f"ポート {args.port} は使用中です。前に起動したアプリが動いたままの可能性があります。\n"
+            "そのアプリの画面で Ctrl+C を押して終了するか、--port 8770 のように別のポートで起動してください。"
+        )
 
     url = f"http://{args.host}:{args.port}/"
     if not args.no_browser:
