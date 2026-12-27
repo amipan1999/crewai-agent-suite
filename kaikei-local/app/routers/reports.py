@@ -17,6 +17,7 @@ from fastapi.responses import Response
 from .. import config, services
 from ..db import get_conn
 from ..freee_csv import export_csv, import_csv
+from ..freee_excel import collect as collect_excel, export_xlsx
 
 router = APIRouter(prefix="/api", tags=["reports"])
 
@@ -54,6 +55,28 @@ def export_freee(year: Optional[int] = None, date_from: Optional[str] = None, da
         text = "﻿" + text
     label = f"{year}_01_{year}_12" if year else f"{date_from or 'all'}_{date_to or 'all'}"
     return _csv_response(text, f"仕訳帳CSV_{label}.csv")
+
+
+@router.get("/export/freee-excel/check")
+def check_freee_excel(year: Optional[int] = None, date_from: Optional[str] = None, date_to: Optional[str] = None, include_imported: bool = False):
+    """エクセル出力の前に、件数・合計と確認が必要な仕訳を返す."""
+    with get_conn() as conn:
+        data = collect_excel(conn, year=year, date_from=date_from, date_to=date_to, include_imported=include_imported)
+    return {k: v for k, v in data.items() if k not in ("entries", "slip_no")}
+
+
+@router.get("/export/freee-excel")
+def export_freee_excel(year: Optional[int] = None, date_from: Optional[str] = None, date_to: Optional[str] = None, include_imported: bool = False):
+    """freee のエクセルインポート（振替伝票データ）用ファイル."""
+    with get_conn() as conn:
+        content = export_xlsx(conn, year=year, date_from=date_from, date_to=date_to, include_imported=include_imported)
+    label = f"{year}" if year else f"{date_from or 'all'}_{date_to or 'all'}"
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        # 日本語名だと環境によって拡張子ごと失われるため、英数字だけにする
+        headers={"Content-Disposition": f'attachment; filename="freee_import_{label}.xlsx"'},
+    )
 
 
 @router.get("/export/evidence-index")

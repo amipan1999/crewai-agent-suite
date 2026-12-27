@@ -114,7 +114,8 @@ def entries_to_rows(entries: Iterable[dict[str, Any]], accounts: dict[str, dict[
     return rows
 
 
-def export_csv(conn: sqlite3.Connection, settings: dict[str, Any], *, year: int | None = None, date_from: str | None = None, date_to: str | None = None) -> str:
+def select_entries(conn: sqlite3.Connection, *, year: int | None = None, date_from: str | None = None, date_to: str | None = None) -> list[dict[str, Any]]:
+    """出力期間の仕訳を日付順で返す."""
     where = []
     params: list[Any] = []
     if year:
@@ -127,7 +128,11 @@ def export_csv(conn: sqlite3.Connection, settings: dict[str, Any], *, year: int 
         where.append("date<=?")
         params.append(date_to)
     clause = (" WHERE " + " AND ".join(where)) if where else ""
-    entries = [dict(r) for r in conn.execute(f"SELECT * FROM entries{clause} ORDER BY date, id", params)]
+    return [dict(r) for r in conn.execute(f"SELECT * FROM entries{clause} ORDER BY date, id", params)]
+
+
+def export_csv(conn: sqlite3.Connection, settings: dict[str, Any], *, year: int | None = None, date_from: str | None = None, date_to: str | None = None) -> str:
+    entries = select_entries(conn, year=year, date_from=date_from, date_to=date_to)
     accounts = account_map(conn)
     partners = {r["name"]: dict(r) for r in conn.execute("SELECT * FROM partners")}
     buf = io.StringIO()

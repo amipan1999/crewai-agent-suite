@@ -1,21 +1,33 @@
 import { api } from "../api.js";
-import { state, esc, toast, setError } from "../ui.js";
+import { state, esc, yen, toast, setError } from "../ui.js";
 import { loadMeta } from "../app.js";
 
 export async function renderData(main) {
   const y = state.year;
   main.innerHTML = `
-    <div class="page-head"><h1>CSV出力・取込・バックアップ</h1></div>
+    <div class="page-head"><h1>出力・取込・バックアップ</h1></div>
     <div class="grid cols-2">
       <div class="panel">
+        <h2>freee へ移行するエクセル（振替伝票データ）</h2>
+        <p class="small muted">freee の「エクセルインポート」で <strong>振替伝票データ</strong> を選んで取り込むためのファイルです。</p>
+        <div class="toolbar">
+          <label>対象年<select id="xl-year">${yearOptions(y)}</select></label>
+          <label>開始日（任意）<input type="date" id="xl-from"></label>
+          <label>終了日（任意）<input type="date" id="xl-to"></label>
+        </div>
+        <label class="row small"><input type="checkbox" id="xl-imported"> freee から取り込んだ仕訳も含める（二重計上に注意）</label>
+        <div id="xl-check" style="margin-top:10px"></div>
+        <div class="row" style="margin-top:10px"><button class="btn primary" id="xl-go">エクセルをダウンロード</button></div>
+      </div>
+      <div class="panel">
         <h2>仕訳帳CSV（freee 形式・確定申告用）</h2>
-        <p class="small muted">freee の「仕訳帳エクスポート」と同じ 97 列のレイアウトで出力します。freee へのインポートや、税理士への提出、確定申告ソフトへの取込にそのまま使えます。</p>
+        <p class="small muted">freee の「仕訳帳エクスポート」と同じ 97 列のレイアウトで出力します。税理士への提出や控えに使えます。freee へ取り込むときは、エクセルの方を使ってください。</p>
         <div class="toolbar">
           <label>対象年<select id="exp-year">${yearOptions(y)}</select></label>
           <label>開始日（任意）<input type="date" id="exp-from"></label>
           <label>終了日（任意）<input type="date" id="exp-to"></label>
         </div>
-        <label class="row small"><input type="checkbox" id="exp-bom"> Excel で開く用に BOM を付ける（freee へ取り込む場合はオフ）</label>
+        <label class="row small"><input type="checkbox" id="exp-bom"> Excel で開く用に BOM を付ける</label>
         <div class="row" style="margin-top:10px"><button class="btn primary" id="exp-go">仕訳帳CSVをダウンロード</button></div>
       </div>
       <div class="panel">
@@ -41,6 +53,31 @@ export async function renderData(main) {
     if (params.date_from || params.date_to) delete params.year;
     location.href = api.downloadUrl("/api/export/freee", params);
   });
+  const xl = (id) => main.querySelector(`#xl-${id}`);
+  const xlParams = () => {
+    const p = { year: xl("year").value, date_from: xl("from").value, date_to: xl("to").value, include_imported: xl("imported").checked ? "true" : "" };
+    if (p.date_from || p.date_to) delete p.year;
+    return p;
+  };
+  let xlSeq = 0;
+  const xlCheck = async () => {
+    const seq = ++xlSeq;
+    try {
+      const r = await api.get("/api/export/freee-excel/check", xlParams());
+      if (seq !== xlSeq) return;
+      xl("go").disabled = !r.count;
+      const warn = [];
+      if (r.unbalanced.length) warn.push(`借方と貸方の金額が合わない仕訳が ${r.unbalanced.length} 件あります。freee でエラーになるので、先に直してください: ${r.unbalanced.slice(0, 10).map((u) => `${u.date} 仕訳ID ${u.id}（借方 ${yen(u.debit)} / 貸方 ${yen(u.credit)}）`).join("、")}`);
+      if (r.adjustments) warn.push(`決算整理仕訳が ${r.adjustments} 件あります。通常の仕訳として出力されるので、取込後に freee で確認してください。`);
+      xl("check").innerHTML = `<div class="info-box">出力 ${r.count} 件 / 借方合計 ${yen(r.debit_total)} / 貸方合計 ${yen(r.credit_total)}${r.excluded_imported ? `<br>freee から取り込んだ ${r.excluded_imported} 件は除外しています` : ""}${r.accounts.length ? `<br><span class="small">使用している勘定科目: ${r.accounts.map(esc).join("、")}</span>` : ""}</div>
+        ${warn.map((w) => `<div class="error-box" style="margin-top:6px">${esc(w)}</div>`).join("")}`;
+    } catch (err) {
+      if (seq === xlSeq) xl("check").innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+    }
+  };
+  ["year", "from", "to", "imported"].forEach((id) => xl(id).addEventListener("change", xlCheck));
+  xl("go").addEventListener("click", () => { location.href = api.downloadUrl("/api/export/freee-excel", xlParams()); });
+  xlCheck();
   main.querySelector("#imp-go").addEventListener("click", async () => {
     const f = main.querySelector("#imp-file").files[0];
     const box = main.querySelector("#imp-result");

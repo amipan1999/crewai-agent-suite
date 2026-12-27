@@ -14,7 +14,7 @@ export async function renderReports(main) {
   main.innerHTML = `
     <div class="page-head">
       <h1>レポート <span class="muted small">${state.year}年（1月1日〜12月31日）</span></h1>
-      <div class="actions"><a class="btn" href="/api/export/freee?year=${state.year}">仕訳帳CSVを出力</a><a class="btn" href="#/data">CSV出力・取込 →</a></div>
+      <div class="actions"><a class="btn" href="/api/export/freee?year=${state.year}">仕訳帳CSVを出力</a><a class="btn" href="#/data">出力・取込 →</a></div>
     </div>
     <div class="grid cols-3" style="margin-bottom:16px">
       <div class="stat"><div class="label">売上（収入）金額</div><div class="value">${yen(summary.revenue_total)}</div></div>
